@@ -240,7 +240,6 @@ button {cursor:pointer;border:0}
     </div>
   </div>
 
-  <!-- WATCH AD & EARN -->
   <div class="watch-ad-card">
     <h3>🎬 Watch Ad & Earn 10 Coins</h3>
     <p>Watch a short ad and get 10 coins instantly in your wallet!</p>
@@ -249,7 +248,6 @@ button {cursor:pointer;border:0}
     </button>
   </div>
 
-  <!-- EARN MORE (OFFERWALL) -->
   <div class="offerwall-card">
     <h3>🎁 Earn More (Offerwall)</h3>
     <p>Complete offers & surveys and earn extra coins instantly!</p>
@@ -366,7 +364,6 @@ button {cursor:pointer;border:0}
 
 </main>
 
-<!-- SEPARATE FOUR-TAB NAVIGATION -->
 <nav class="bottom-nav">
   <button class="nav-btn active" onclick="switchTabs('dashboardTab',this)">
     <span class="nav-icon">🏠</span>
@@ -386,7 +383,6 @@ button {cursor:pointer;border:0}
   </button>
 </nav>
 
-
 <script>
 "use strict";
 
@@ -403,25 +399,18 @@ const firebaseConfig = {
   appId: "1:238051047049:web:1d84aa3920d326010bf858"
 };
 
-// 🔴 अपना बॉट यूज़रनेम (बिना @ के)
 const BOT_USERNAME = "Mayearinghubbot";
 
-// 🔴 Render बैकएंड URL (Offerwall + Channel verification)
+// Offerwall के लिए नया सर्वर
 const RENDER_BACKEND_URL = "https://moonetix-offerwall-server.onrender.com";
 
-// Monetag Zone ID
+// ✅ चैनल सदस्यता जाँच के लिए अलग (पुराना) सर्वर
+const CHANNEL_CHECK_URL = "https://telegram-check-backend.onrender.com";
+
 const MONETAG_ZONE = "12581717";
-
-// ✅ 20 Coins = ₹1 INR
 const COINS_PER_RUPEE = 20;
-
-// Minimum withdrawal amount
 const MIN_WITHDRAWAL = 30;
-
-// ✅ Referral bonus coins (160 Coins)
 const REFERRAL_BONUS_COINS = 160;
-
-// ✅ Watch Ad reward (10 Coins)
 const WATCH_AD_REWARD = 10;
 
 
@@ -878,12 +867,12 @@ function listenToClaims() {
 
 
 /* ==================================================
-   13. CHECK CHANNEL MEMBERSHIP (via Render backend)
+   13. CHECK CHANNEL MEMBERSHIP (via old Render backend)
 ================================================== */
 
 async function checkChannelMembership(channelUsername) {
   try {
-    const response = await fetch(`${RENDER_BACKEND_URL}/api/check-membership`, {
+    const response = await fetch(`${CHANNEL_CHECK_URL}/api/check-membership`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1206,7 +1195,6 @@ async function submitWithdrawal() {
   }
 }
 
-// Exchange preview
 document.addEventListener("input", function(e) {
   if (e.target.id === "amountInput") {
     const amount = Number(e.target.value) || 0;
