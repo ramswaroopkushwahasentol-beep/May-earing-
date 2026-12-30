@@ -401,10 +401,10 @@ const firebaseConfig = {
 
 const BOT_USERNAME = "Mayearinghubbot";
 
-// Offerwall के लिए नया सर्वर
+// Moonetix Offerwall सर्वर
 const RENDER_BACKEND_URL = "https://moonetix-offerwall-server.onrender.com";
 
-// ✅ चैनल सदस्यता जाँच के लिए अलग (पुराना) सर्वर
+// चैनल सदस्यता जाँच सर्वर
 const CHANNEL_CHECK_URL = "https://telegram-check-backend.onrender.com";
 
 const MONETAG_ZONE = "12581717";
@@ -671,12 +671,22 @@ function renderDashboard() {
   document.getElementById("dashboardRefLink").textContent =
     referralURL();
 
+  updateRequiredCoins();
   renderQuickTasks();
+}
+
+function updateRequiredCoins() {
+  const amountInput = document.getElementById("amountInput");
+  const requiredEl = document.getElementById("requiredCoins");
+  if (!amountInput || !requiredEl) return;
+
+  const amount = Number(amountInput.value) || 0;
+  requiredEl.textContent = amount * COINS_PER_RUPEE;
 }
 
 
 /* ==================================================
-   9. WATCH AD & EARN — Monetag (10 Coins)
+   9. WATCH AD & EARN — Monetag Rewarded Interstitial
 ================================================== */
 
 function watchAdAndEarn() {
@@ -732,56 +742,50 @@ function watchAdAndEarn() {
 
 
 /* ==================================================
-   9B. OFFERWALL (Moonetix)
+   10. OFFERWALL (Moonetix)
 ================================================== */
 
-async function fetchOfferwallLink() {
-  if (!currentUserId || !tg) return;
+async function openOfferwall() {
+  if (!currentUserId) return toast("User not loaded","error");
+
+  const btn = document.getElementById("earnMoreBtn");
+  btn.disabled = true;
+  btn.textContent = "Loading Offerwall...";
 
   try {
+    // पहले backend से हस्ताक्षरित लिंक लें
     const res = await fetch(`${RENDER_BACKEND_URL}/api/offerwall-link`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ initData: tg.initData })
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: currentUserId })
     });
 
     const data = await res.json();
 
-    if (data && data.url) {
-      offerwallLink = data.url;
+    if (data.link) {
+      offerwallLink = data.link;
+      if (tg && typeof tg.openLink === 'function') {
+        tg.openLink(data.link);
+      } else {
+        window.open(data.link, '_blank', 'noopener');
+      }
+      toast("Offerwall opened! Complete offers to earn coins.","info");
     } else {
-      toast("Offerwall link unavailable","error");
+      toast("Offerwall not available right now","error");
     }
+
   } catch (err) {
-    console.error("Offerwall link fetch failed:", err);
-    toast("Offerwall service not ready","error");
-  }
-}
-
-function openOfferwall() {
-  if (!currentUserId) return toast("User not loaded","error");
-
-  if (!offerwallLink) {
-    toast("Offerwall link not ready. Please wait...","info");
-    fetchOfferwallLink();
-    return;
-  }
-
-  try {
-    if (tg) {
-      tg.openLink(offerwallLink);
-    } else {
-      window.open(offerwallLink, "_blank", "noopener");
-    }
-  } catch (err) {
-    console.error(err);
-    toast("Could not open offerwall","error");
+    console.error("Offerwall error:", err);
+    toast("Offerwall failed to load","error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🚀 Open Offerwall";
   }
 }
 
 
 /* ==================================================
-   10. ANNOUNCEMENTS
+   11. ANNOUNCEMENTS
 ================================================== */
 
 function renderAnnouncement() {
@@ -816,18 +820,24 @@ function renderAnnouncement() {
 
 
 /* ==================================================
-   11. TASK LISTENER
+   12. TASK LISTENER
 ================================================== */
 
 function listenToTasks() {
   const unsub = db.collection("tasks")
-    .orderBy("createdAt","desc")
     .onSnapshot(snapshot => {
 
       tasksData = snapshot.docs.map(doc => ({
         id:doc.id,
         ...doc.data()
       }));
+
+      // createdAt के अनुसार JavaScript में sort करें
+      tasksData.sort((a, b) => {
+        const aTime = a.createdAt?.toMillis?.() || 0;
+        const bTime = b.createdAt?.toMillis?.() || 0;
+        return bTime - aTime;
+      });
 
       renderQuickTasks();
       renderAllTasks();
@@ -842,7 +852,7 @@ function listenToTasks() {
 
 
 /* ==================================================
-   12. CLAIMED TASK LISTENER
+   13. CLAIMED TASK LISTENER
 ================================================== */
 
 function listenToClaims() {
@@ -867,7 +877,7 @@ function listenToClaims() {
 
 
 /* ==================================================
-   13. CHECK CHANNEL MEMBERSHIP (via old Render backend)
+   14. CHECK CHANNEL MEMBERSHIP
 ================================================== */
 
 async function checkChannelMembership(channelUsername) {
@@ -892,7 +902,7 @@ async function checkChannelMembership(channelUsername) {
 
 
 /* ==================================================
-   14. TASK CARD
+   15. TASK CARD
 ================================================== */
 
 function taskCard(task) {
@@ -902,12 +912,12 @@ function taskCard(task) {
   const isJoinTask =
     String(task.type || "").toLowerCase().includes("join");
 
-  const reward = isWatchTask ? 50 : Number(task.reward || 0);
+  const reward = isWatchTask ? WATCH_AD_REWARD : Number(task.reward || 0);
 
   const claimLabel = claimed
     ? "Already Claimed"
     : isWatchTask
-      ? "Watch Ad & Claim 50"
+      ? "Watch Ad & Claim"
       : isJoinTask
         ? "Verify & Claim"
         : "Claim Reward";
@@ -938,7 +948,7 @@ function taskCard(task) {
 
 
 /* ==================================================
-   15. OPEN TASK LINK
+   16. OPEN TASK LINK
 ================================================== */
 
 function openTaskLink(taskId) {
@@ -966,7 +976,7 @@ function openTaskLink(taskId) {
 
 
 /* ==================================================
-   16. QUICK TASKS
+   17. QUICK TASKS
 ================================================== */
 
 function renderQuickTasks() {
@@ -990,7 +1000,7 @@ function renderQuickTasks() {
 
 
 /* ==================================================
-   17. ALL TASKS + SEARCH
+   18. ALL TASKS + SEARCH
 ================================================== */
 
 function renderAllTasks() {
@@ -1014,7 +1024,7 @@ function renderAllTasks() {
 
 
 /* ==================================================
-   18. CLAIM TASK (with channel verification)
+   19. CLAIM TASK (with channel verification)
 ================================================== */
 
 async function claimTask(taskId) {
@@ -1040,6 +1050,7 @@ async function claimTask(taskId) {
       return;
     }
 
+    // 👇 JOIN CHANNEL TASK — सदस्यता सत्यापित करें
     if (isJoinTask) {
       const channelLink = task.link || "";
       const usernameMatch = channelLink.match(/t\.me\/([a-zA-Z0-9_]+)/);
@@ -1110,7 +1121,7 @@ async function claimTask(taskId) {
 
 
 /* ==================================================
-   19. WITHDRAWAL SUBMISSION (20 Coins = ₹1)
+   20. WITHDRAWAL SUBMISSION (Min ₹30)
 ================================================== */
 
 async function submitWithdrawal() {
@@ -1169,7 +1180,6 @@ async function submitWithdrawal() {
         userId:currentUserId,
         upi:upi,
         amount:amount,
-        coinsDeducted: cost,
         status:"pending",
         createdAt:firebase.firestore.FieldValue.serverTimestamp()
       });
@@ -1195,18 +1205,9 @@ async function submitWithdrawal() {
   }
 }
 
-document.addEventListener("input", function(e) {
-  if (e.target.id === "amountInput") {
-    const amount = Number(e.target.value) || 0;
-    const coins = amount * COINS_PER_RUPEE;
-    const el = document.getElementById("requiredCoins");
-    if (el) el.textContent = coins;
-  }
-});
-
 
 /* ==================================================
-   20. REALTIME WITHDRAWAL LIST
+   21. REALTIME WITHDRAWAL LIST
 ================================================== */
 
 function listenToWithdrawals() {
@@ -1272,14 +1273,13 @@ function renderWithdrawals(items) {
 
 
 /* ==================================================
-   21. PROFILE
+   22. PROFILE
 ================================================== */
 
 function renderProfile() {
   if (!currentUserData) return;
 
   const user = currentUserData;
-  const coins = Number(user.coins || 0);
 
   document.getElementById("profileName").textContent =
     user.name || telegramUser.first_name || "User";
@@ -1301,7 +1301,7 @@ function renderProfile() {
     Number(user.totalWithdrawals || 0);
 
   document.getElementById("profileCoins").textContent =
-    coins;
+    Number(user.coins || 0);
 }
 
 
@@ -1312,7 +1312,7 @@ function refreshProfile() {
 
 
 /* ==================================================
-   22. SWITCH TABS
+   23. SWITCH TABS
 ================================================== */
 
 function switchTabs(tabId,button) {
@@ -1334,7 +1334,7 @@ function switchTabs(tabId,button) {
 
 
 /* ==================================================
-   23. APPLICATION START
+   24. APPLICATION START
 ================================================== */
 
 async function startApp() {
@@ -1353,7 +1353,11 @@ async function startApp() {
     listenToClaims();
     listenToWithdrawals();
 
-    fetchOfferwallLink();
+    // amount input पर required coins अपडेट करें
+    const amountInput = document.getElementById("amountInput");
+    if (amountInput) {
+      amountInput.addEventListener("input", updateRequiredCoins);
+    }
 
   } catch(error) {
     console.error(error);
