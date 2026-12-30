@@ -456,8 +456,9 @@ function formatDate(timestamp) {
   return date.toLocaleDateString();
 }
 
+// 🔴 रेफ़रल लिंक — ?start= वाला (बॉट के साथ 100% काम करता है)
 function referralURL() {
-  return `https://t.me/${BOT_USERNAME}?startapp=${encodeURIComponent(currentUserId)}`;
+  return `https://t.me/${BOT_USERNAME}?start=${encodeURIComponent(currentUserId)}`;
 }
 
 async function copyReferral() {
@@ -528,11 +529,18 @@ function initFirebase() {
    6. REFERRAL HANDLING + CREATE USER
 ================================================== */
 
+// 🔴 रेफ़रल ID निकालने का ठीक तरीका
 function getReferralId() {
+  // पहले URL query parameters से
   const params = new URLSearchParams(location.search);
-  const fromQuery = params.get("start") || params.get("startapp");
+  const fromQuery = params.get("startapp") || params.get("start");
+  if (fromQuery) return fromQuery;
+
+  // फिर Telegram के start_param से
   const fromInit = tg?.initDataUnsafe?.start_param;
-  return fromQuery || fromInit || null;
+  if (fromInit) return fromInit;
+
+  return null;
 }
 
 async function createOrFetchUser() {
@@ -540,6 +548,8 @@ async function createOrFetchUser() {
   const userRef = db.collection("users").doc(currentUserId);
   const referral = getReferralId();
   const safeReferral = referral && String(referral) !== currentUserId ? String(referral) : null;
+
+  console.log("Referral ID detected:", safeReferral);
 
   await db.runTransaction(async transaction => {
     const snapshot = await transaction.get(userRef);
@@ -565,6 +575,9 @@ async function createOrFetchUser() {
             reffer: firebase.firestore.FieldValue.increment(1),
             coins: firebase.firestore.FieldValue.increment(REFERRAL_BONUS_COINS)
           });
+          console.log("Referrer rewarded:", safeReferral);
+        } else {
+          console.log("Referrer not found:", safeReferral);
         }
       }
     } else {
@@ -615,7 +628,7 @@ function updateRequiredCoins() {
 }
 
 /* ==================================================
-   9. WATCH AD & EARN — Monetag Rewarded Interstitial
+   9. WATCH AD & EARN
 ================================================== */
 
 function watchAdAndEarn() {
