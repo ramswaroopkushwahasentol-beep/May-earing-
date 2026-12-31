@@ -11,16 +11,15 @@ from flask_cors import CORS
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
-# ================== बॉट डिटेल्स (यहाँ अपनी जानकारी भरें) ==================
-BOT_TOKEN = "9107814581:AAE5vgOVaav9mbZ1qjKG6Im8YsB67i8Skcs"          # <-- 1. BotFather से मिला Token डालें
-BOT_USERNAME = "@Mayearinghubbot"           # <-- 2. बॉट का यूज़रनेम (@ के बिना)
-SUPPORT_USERNAME = "RdxServicehub"         # <-- 3. सपोर्ट यूज़रनेम
-ADMIN_ID = 6278812118                      # <-- आपकी Admin ID (पहले से सेट है)
-MINI_APP_URL = "https://your-domain.com/index.html"  # <-- 4. Render URL + /index.html
+# ================== बॉट डिटेल्स ==================
+BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना नया Token यहाँ डालें
+BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना (आपके कोड में @ लगा था, हटा दिया)
+SUPPORT_USERNAME = "RdxServicehub"
+ADMIN_ID = 6278812118
+MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://your-domain.com/index.html")  # <-- Render URL + /index.html
 # ==========================================================================
 
 # ================== FIREBASE SETUP ==================
-# Render पर Environment Variable से Key लेगा, लोकल पर फ़ाइल से
 if "FIREBASE_KEY" in os.environ:
     cred = credentials.Certificate(json.loads(os.environ["FIREBASE_KEY"]))
     db_url = os.environ.get("FIREBASE_DB_URL", "https://my-earn-app-3586b-default-rtdb.firebaseio.com/")
@@ -68,7 +67,7 @@ def get_withdrawal(wid):
 def update_withdrawal(wid, updates):
     db.reference(f'withdrawals/{wid}').update(updates)
 
-# ================== FLASK API (Mini App के लिए) ==================
+# ================== FLASK API ==================
 app_api = Flask(__name__)
 CORS(app_api)
 
@@ -78,7 +77,6 @@ def health():
 
 @app_api.route('/index.html', methods=['GET'])
 def serve_mini_app():
-    """Mini App का HTML इसी सर्वर से सर्व करें"""
     try:
         with open('index.html', 'r', encoding='utf-8') as f:
             return f.read(), 200, {'Content-Type': 'text/html; charset=utf-8'}
@@ -247,7 +245,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     try:
                         await context.bot.send_message(ref_id, "🎉 नया रेफरल! आपको ₹5 मिले।")
                     except: pass
-    await update.message.reply_text("\u200b", reply_markup=main_menu())
+    # खाली स्पेस की जगह छोटा टेक्स्ट भेजा गया है (Telegram खाली मैसेज स्वीकार नहीं करता)
+    await update.message.reply_text("👇 Menu", reply_markup=main_menu())
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
