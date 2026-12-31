@@ -16,7 +16,7 @@ BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना
 BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना (आपके कोड में @ लगा था, हटा दिया)
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
-MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://your-domain.com/index.html")  # <-- Render URL + /index.html
+MINI_APP_URL = os.environ.get("https://may-eating.onrender.com/index.html", "https://your-domain.com/index.html")  # <-- Render URL + /index.html
 # ==========================================================================
 
 # ================== FIREBASE SETUP ==================
