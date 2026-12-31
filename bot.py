@@ -13,7 +13,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQu
 
 # ================== बॉट डिटेल्स ==================
 BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना नया Token यहाँ डालें
-BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना (आपके कोड में @ लगा था, हटा दिया)
+BOT_USERNAME = "@Mayearinghubbot"           # <-- @ के बिना (आपके कोड में @ लगा था, हटा दिया)
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
 MINI_APP_URL = os.environ.get("https://may-eating.onrender.com/index.html", "https://your-domain.com/index.html")  # <-- Render URL + /index.html
