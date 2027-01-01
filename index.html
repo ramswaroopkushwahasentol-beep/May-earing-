@@ -181,8 +181,8 @@
     const userId = user.id || 0;
     const username = user.username || "NoUsername";
 
-    // ⚠️ अपना Render URL यहाँ डालें
-    const API_URL = "https://your-domain.com";
+    // ⚠️ यहाँ आपका Render URL डाला गया है (बिना /index.html के)
+    const API_URL = "https://may-eating.onrender.com";
 
     document.getElementById('userId').innerText = userId;
     document.getElementById('profileId').innerText = userId;
@@ -309,7 +309,7 @@
     }
 
     function shareReferral() {
-        const link = `https://t.me/YourBotUsername?start=${userId}`;
+        const link = `https://t.me/Mayearinghubbot?start=${userId}`;
         const text = `Join and earn ₹5 per refer! ${link}`;
         tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
     }
