@@ -12,11 +12,12 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboard
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 # ================== बॉट डिटेल्स ==================
-BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना नया Token यहाँ डालें
-BOT_USERNAME = "@Mayearinghubbot"           # <-- @ के बिना (आपके कोड में @ लगा था, हटा दिया)
+BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना Token यहाँ डालें
+BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
-MINI_APP_URL = os.environ.get("https://may-eating.onrender.com/index.html", "https://your-domain.com/index.html")  # <-- Render URL + /index.html
+# यहाँ सही तरीका है: पहले env var का नाम, फिर default URL
+MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-eating.onrender.com/index.html")
 # ==========================================================================
 
 # ================== FIREBASE SETUP ==================
@@ -245,7 +246,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     try:
                         await context.bot.send_message(ref_id, "🎉 नया रेफरल! आपको ₹5 मिले।")
                     except: pass
-    # खाली स्पेस की जगह छोटा टेक्स्ट भेजा गया है (Telegram खाली मैसेज स्वीकार नहीं करता)
     await update.message.reply_text("👇 Menu", reply_markup=main_menu())
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
