@@ -12,11 +12,19 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboard
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 # ================== बॉट डिटेल्स ==================
-BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"
-BOT_USERNAME = "Mayearinghubbot"
+BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना Token यहाँ डालें
+BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
 MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-earing.onrender.com")
+
+# ================== FORCE JOIN CHANNELS ==================
+CHANNELS = [
+    {"name": "TECH HUB STORE", "link": "https://t.me/TECHHUBSTORE1", "id": -1006056819507},
+    {"name": "Hot viral💋🥵", "link": "https://t.me/hotviralbe", "id": -1002664456609},
+    {"name": "😊𝐅𝐨𝐫𝐜𝐞𝐝 𝐇𝐨𝐭 𝐕𝐢𝐝𝐞𝐨𝐬😊", "link": "https://t.me/+S8zcYhsp4zYwYjE1", "id": -1002680968306},
+    {"name": "Free money earning", "link": "https://t.me/freemoneyearingtrck", "id": -1004326251542},
+]
 # ==========================================================================
 
 # ================== FIREBASE SETUP ==================
@@ -43,7 +51,8 @@ def create_user(user_id, username):
         'invites': 0,
         'total_earning': 0.0,
         'upi_id': 'not set',
-        'last_bonus_time': 0
+        'last_bonus_time': 0,
+        'joined': False
     })
 
 def update_user(user_id, updates):
@@ -67,7 +76,20 @@ def get_withdrawal(wid):
 def update_withdrawal(wid, updates):
     db.reference(f'withdrawals/{wid}').update(updates)
 
-# ================== MINI APP HTML (bot.py के अंदर ही) ==================
+# चैनल जॉइन चेक करने का फंक्शन
+async def check_channels_joined(user_id, context):
+    for ch in CHANNELS:
+        try:
+            member = await context.bot.get_chat_member(chat_id=ch["id"], user_id=user_id)
+            if member.status not in ['member', 'administrator', 'creator']:
+                return False, ch["name"]
+        except Exception as e:
+            # अगर बॉट उस चैनल में एडमिन नहीं है या प्राइवेट चैनल है, तो एरर आ सकता है
+            print(f"Channel check error ({ch['name']}): {e}")
+            return False, ch["name"]
+    return True, None
+
+# ================== MINI APP HTML ==================
 MINI_APP_HTML = """<!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -152,9 +174,9 @@ MINI_APP_HTML = """<!DOCTYPE html>
             </div>
         </div>
         <div class="action-card">
-            <h3>🎬 Watch Ad & Earn 1 Coin</h3>
-            <p>Watch a short ad and get ₹1 instantly in your wallet!</p>
-            <button class="btn-green" id="adBtn" onclick="watchAd()">▶ Watch Ad & Earn ₹1</button>
+            <h3>🎬 Watch Ad & Earn ₹0.50</h3>
+            <p>Watch a short ad and get ₹0.50 instantly in your wallet!</p>
+            <button class="btn-green" id="adBtn" onclick="watchAd()">▶ Watch Ad & Earn ₹0.50</button>
         </div>
         <div class="action-card">
             <h3>🎁 Daily Bonus</h3>
@@ -164,7 +186,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         </div>
         <div class="action-card">
             <h3>🔗 Invite & Earn</h3>
-            <p>Share your personal link and get ₹5 per referral!</p>
+            <p>Share your personal link and get ₹3 per referral!</p>
             <button class="btn-purple" onclick="shareReferral()">Share Referral Link</button>
             <p style="margin-top:10px; font-size:12px; color:#38bdf8; word-break:break-all;" id="refLinkText"></p>
         </div>
@@ -174,7 +196,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         <div class="title">🎯 Tasks</div>
         <div class="action-card">
             <h3>🎬 Watch Ad & Earn</h3>
-            <p>Har ad dekhne par ₹1 milega (Unlimited)</p>
+            <p>Har ad dekhne par ₹0.50 milega (Unlimited)</p>
             <button class="btn-green" onclick="watchAd()">▶ Watch Ad</button>
         </div>
         <div class="action-card">
@@ -307,14 +329,14 @@ MINI_APP_HTML = """<!DOCTYPE html>
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ user_id: userId })
             });
-            showToast("✅ Ad dekha! ₹1 mila.");
+            showToast("✅ Ad dekha! ₹0.50 mila.");
             btn.disabled = false;
-            btn.innerText = "▶ Watch Ad & Earn ₹1";
+            btn.innerText = "▶ Watch Ad & Earn ₹0.50";
             loadUser();
         }).catch(() => {
             showToast("❌ Ad fail hua, dobara try karein", "#ef4444");
             btn.disabled = false;
-            btn.innerText = "▶ Watch Ad & Earn ₹1";
+            btn.innerText = "▶ Watch Ad & Earn ₹0.50";
         });
     }
 
@@ -369,7 +391,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
 
     function shareReferral() {
         const link = `https://t.me/Mayearinghubbot?start=${userId}`;
-        const text = `Join and earn ₹5 per refer! ${link}`;
+        const text = `Join and earn ₹3 per refer! ${link}`;
         tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
     }
 
@@ -449,10 +471,11 @@ def api_ad_reward():
     user = get_user(user_id)
     if not user:
         return jsonify({"success": False, "message": "User not found"})
-    new_bal = user.get('balance', 0) + 1
+    # ₹0.50 रिवॉर्ड
+    new_bal = user.get('balance', 0) + 0.5
     update_user(user_id, {
         'balance': new_bal,
-        'total_earning': user.get('total_earning', 0) + 1
+        'total_earning': user.get('total_earning', 0) + 0.5
     })
     return jsonify({"success": True, "new_balance": round(new_bal, 2)})
 
@@ -534,6 +557,23 @@ async def send_and_store(update, context, text, reply_markup=None):
     context.user_data.setdefault('bot_messages', []).append(msg.message_id)
     return msg
 
+# Force Join मैसेज भेजने का फंक्शन
+async def send_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (
+        "🔥 Join All Telegram Channels 🔥\n"
+        "💰 And Start Earning Now! 💰\n\n"
+        "👋 स्वागत है!\n\n"
+        "बॉट का उपयोग करने से पहले कृपया नीचे दिए गए सभी चैनल्स को Join Now बटन से जॉइन करें।\n\n"
+        "जॉइन करने के बाद ✅ I Have Joined - Check पर क्लिक करें।"
+    )
+    keyboard = []
+    for ch in CHANNELS:
+        keyboard.append([InlineKeyboardButton(f"Join {ch['name']}", url=ch['link'])])
+    keyboard.append([InlineKeyboardButton("✅ I Have Joined - Check", callback_data="check_join")])
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    msg = await update.message.reply_text(text, reply_markup=reply_markup)
+    context.user_data.setdefault('bot_messages', []).append(msg.message_id)
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     args = context.args
@@ -547,15 +587,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if ref_id != user.id:
                 ref_user = get_user(ref_id)
                 if ref_user:
+                    # ₹3 रेफरल बोनस
                     update_user(ref_id, {
-                        'balance': ref_user.get('balance', 0) + 5,
-                        'total_earning': ref_user.get('total_earning', 0) + 5,
+                        'balance': ref_user.get('balance', 0) + 3,
+                        'total_earning': ref_user.get('total_earning', 0) + 3,
                         'invites': ref_user.get('invites', 0) + 1
                     })
                     try:
-                        await context.bot.send_message(ref_id, "🎉 नया रेफरल! आपको ₹5 मिले।")
+                        await context.bot.send_message(ref_id, "🎉 नया रेफरल! आपको ₹3 मिले।")
                     except: pass
-    await update.message.reply_text("👇 Menu", reply_markup=main_menu())
+
+    # चेक करें कि यूज़र ने चैनल जॉइन किए या नहीं
+    if not existing or not existing.get('joined'):
+        await send_force_join(update, context)
+    else:
+        await update.message.reply_text("स्वागत है! मेनू से विकल्प चुनें:", reply_markup=main_menu())
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -581,6 +627,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         create_user(user_id, username)
         user = get_user(user_id)
 
+    # अगर चैनल जॉइन नहीं किया है तो मेनू का उपयोग न करने दें
+    if not user.get('joined'):
+        await send_force_join(update, context)
+        return
+
     balance = user.get('balance', 0)
     invites = user.get('invites', 0)
     total_earning = user.get('total_earning', 0)
@@ -598,14 +649,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         link = f"https://t.me/{BOT_USERNAME}?start={user_id}"
         inline_kb = InlineKeyboardMarkup([[InlineKeyboardButton("My Invites", callback_data="my_invites")]])
         await send_and_store(update, context,
-            f"🎁 Free Rs.5 UPI Cash Per Invite !!\n\n🔗 Personal Link » {link}",
+            f"🎁 Free Rs.3 UPI Cash Per Invite !!\n\n🔗 Personal Link » {link}",
             reply_markup=inline_kb)
 
     elif text == "Withdraw":
         if balance < 30:
             left = 30 - balance
             await send_and_store(update, context,
-                f"⚠️ Need At Least ₹30\n💰 Balance: ₹{balance:.0f}\nOnly ₹{left:.0f} Left = {int(left//5)+1} More Refers")
+                f"⚠️ Need At Least ₹30\n💰 Balance: ₹{balance:.2f}\nOnly ₹{left:.2f} Left")
         elif upi == "not set":
             await send_and_store(update, context, "⚠️ पहले UPI सेट करें!")
         else:
@@ -651,6 +702,23 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = query.from_user.id
     data = query.data
 
+    # Force Join चेक बटन
+    if data == "check_join":
+        joined, missing_channel = await check_channels_joined(user_id, context)
+        if not joined:
+            await query.answer(f"❌ आपने '{missing_channel}' चैनल जॉइन नहीं किया है! कृपया पहले जॉइन करें।", show_alert=True)
+            return
+        update_user(user_id, {'joined': True})
+        await query.message.delete()
+        await context.bot.send_message(chat_id=user_id, text="✅ स्वागत है! अब आप बॉट का उपयोग कर सकते हैं।", reply_markup=main_menu())
+        return
+
+    # चेक करें कि यूज़र ने चैनल जॉइन किया है या नहीं (बाकी बटन के लिए)
+    user = get_user(user_id)
+    if not user or not user.get('joined'):
+        await query.answer("⚠️ पहले सभी चैनल जॉइन करें!", show_alert=True)
+        return
+
     if data.startswith("approve_") or data.startswith("reject_"):
         if user_id != ADMIN_ID:
             await query.answer("Admin only!", show_alert=True)
@@ -690,7 +758,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except: pass
     context.user_data['bot_messages'] = []
 
-    user = get_user(user_id)
     balance = user.get('balance', 0)
     invites = user.get('invites', 0)
     total_earning = user.get('total_earning', 0)
