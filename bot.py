@@ -12,8 +12,8 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboard
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 # ================== बॉट डिटेल्स ==================
-BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना Token यहाँ डालें
-BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना
+BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"
+BOT_USERNAME = "Mayearinghubbot"
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
 MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-earing.onrender.com")
@@ -47,7 +47,7 @@ def create_user(user_id, username):
     db.reference(f'users/{user_id}').set({
         'user_id': user_id,
         'username': username or "NoUsername",
-        'balance': 0.0,  # नए यूज़र का बैलेंस 0.0
+        'balance': 0.0,
         'invites': 0,
         'total_earning': 0.0,
         'upi_id': 'not set',
@@ -76,7 +76,6 @@ def get_withdrawal(wid):
 def update_withdrawal(wid, updates):
     db.reference(f'withdrawals/{wid}').update(updates)
 
-# चैनल जॉइन चेक करने का फंक्शन
 async def check_channels_joined(user_id, context):
     for ch in CHANNELS:
         try:
@@ -87,6 +86,34 @@ async def check_channels_joined(user_id, context):
             print(f"Channel check error ({ch['id']}): {e}")
             return False, ch["id"]
     return True, None
+
+# Admin notification को sync तरीके से भेजने का फंक्शन (thread-safe)
+def send_admin_notification_sync(wid, user_id, username, upi, amount):
+    if bot_app is None:
+        print("Bot app not ready")
+        return
+    admin_text = (
+        f"🔔 नई Withdraw Request (Mini App से)!\n\n"
+        f"🆔 Request ID: {wid}\n"
+        f"👤 User: @{username} ({user_id})\n"
+        f"📱 UPI ID: {upi}\n"
+        f"💵 Amount: ₹{amount:.0f}\n\n"
+        f"नीचे से Approve या Reject करें:"
+    )
+    admin_kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("✅ Approve", callback_data=f"approve_{wid}"),
+         InlineKeyboardButton("❌ Reject", callback_data=f"reject_{wid}")]
+    ])
+    try:
+        # नया event loop बनाकर send_message भेजें
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(
+            bot_app.bot.send_message(chat_id=ADMIN_ID, text=admin_text, reply_markup=admin_kb)
+        )
+        loop.close()
+    except Exception as e:
+        print("Admin notification failed:", e)
 
 # ================== MINI APP HTML ==================
 MINI_APP_HTML = """<!DOCTYPE html>
@@ -219,6 +246,11 @@ MINI_APP_HTML = """<!DOCTYPE html>
             <button class="btn-green" onclick="requestWithdraw()">Withdraw Now</button>
             <div id="wdMsg" style="margin-top:10px; font-size:13px; color:#facc15;"></div>
         </div>
+        <!-- Withdrawal History Section -->
+        <div class="action-card" style="text-align:left;">
+            <h3 style="text-align:center; margin-bottom:12px;">Withdrawal Status</h3>
+            <div id="withdrawHistory" style="font-size:13px; color:#cbd5e1;">Loading...</div>
+        </div>
     </div>
 
     <div id="page-profile" class="page">
@@ -286,6 +318,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         document.getElementById('page-' + pageId).classList.add('active');
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         el.classList.add('active');
+        if (pageId === 'withdraw') loadWithdrawalHistory();
     }
 
     async function loadUser() {
@@ -313,6 +346,32 @@ MINI_APP_HTML = """<!DOCTYPE html>
     }
     loadUser();
     setInterval(loadUser, 10000);
+
+    async function loadWithdrawalHistory() {
+        if (!userId) return;
+        try {
+            const res = await fetch(`${API_URL}/api/withdrawals/${userId}`);
+            const list = await res.json();
+            if (!list.length) {
+                document.getElementById('withdrawHistory').innerText = "कोई विड्रॉल नहीं";
+                return;
+            }
+            let html = "";
+            list.forEach(w => {
+                let color = "#facc15";
+                let icon = "⏳";
+                if (w.status === 'approved') { color = "#10b981"; icon = "✅"; }
+                else if (w.status === 'rejected') { color = "#ef4444"; icon = "❌"; }
+                html += `<div style="padding:8px 0; border-bottom:1px solid #334155;">
+                    ${icon} ₹${w.amount} - <span style="color:${color}; font-weight:bold;">${w.status.toUpperCase()}</span>
+                    <div style="font-size:11px; color:#94a3b8;">UPI: ${w.upi_id}</div>
+                </div>`;
+            });
+            document.getElementById('withdrawHistory').innerHTML = html;
+        } catch (e) {
+            console.log(e);
+        }
+    }
 
     async function watchAd() {
         const btn = document.getElementById('adBtn');
@@ -382,6 +441,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
             showToast(`✅ Withdraw Request darj! ID: ${d.withdraw_id}`);
             document.getElementById('wdMsg').innerText = `Request pending. Admin jaldi payment karega.`;
             loadUser();
+            loadWithdrawalHistory();
         } else {
             showToast(d.message, "#ef4444");
             document.getElementById('wdMsg').innerText = d.message;
@@ -494,35 +554,18 @@ def api_withdraw():
     update_user(user_id, {'balance': new_bal})
     wid = add_withdrawal(user_id, username, user['upi_id'], 30.0)
 
-    if bot_app is not None:
-        try:
-            bot_loop = bot_app.bot._loop
-            asyncio.run_coroutine_threadsafe(
-                send_admin_withdraw_notification(wid, user_id, username, user['upi_id'], 30.0),
-                bot_loop
-            )
-        except Exception as e:
-            print("Notification error:", e)
+    # Admin को sync नोटिफिकेशन भेजें
+    send_admin_notification_sync(wid, user_id, username, user['upi_id'], 30.0)
 
     return jsonify({"success": True, "withdraw_id": wid})
 
-async def send_admin_withdraw_notification(wid, user_id, username, upi, amount):
-    admin_text = (
-        f"🔔 नई Withdraw Request (Mini App से)!\n\n"
-        f"🆔 Request ID: {wid}\n"
-        f"👤 User: @{username} ({user_id})\n"
-        f"📱 UPI ID: {upi}\n"
-        f"💵 Amount: ₹{amount:.0f}\n\n"
-        f"नीचे से Approve या Reject करें:"
-    )
-    admin_kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Approve", callback_data=f"approve_{wid}"),
-         InlineKeyboardButton("❌ Reject", callback_data=f"reject_{wid}")]
-    ])
-    try:
-        await bot_app.bot.send_message(chat_id=ADMIN_ID, text=admin_text, reply_markup=admin_kb)
-    except Exception as e:
-        print("Admin notification failed:", e)
+@app_api.route('/api/withdrawals/<int:user_id>', methods=['GET'])
+def api_get_withdrawals(user_id):
+    all_wds = db.reference('withdrawals').get() or {}
+    rows = [w for w in all_wds.values() if w.get('user_id') == user_id]
+    rows = sorted(rows, key=lambda x: x.get('time', 0), reverse=True)
+    # हर row में id नहीं है (Firebase key अलग है), इसलिए जरूरी नहीं
+    return jsonify(rows)
 
 def run_api():
     port = int(os.environ.get("PORT", 8080))
@@ -555,7 +598,6 @@ async def send_and_store(update, context, text, reply_markup=None):
     context.user_data.setdefault('bot_messages', []).append(msg.message_id)
     return msg
 
-# Force Join मैसेज भेजने का फंक्शन (सिर्फ "Join Now" बटन)
 async def send_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "🔥 Join All Telegram Channels 🔥\n"
