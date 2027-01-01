@@ -20,10 +20,10 @@ MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-earing.onrender.com")
 
 # ================== FORCE JOIN CHANNELS ==================
 CHANNELS = [
-    {"name": "TECH HUB STORE", "link": "https://t.me/TECHHUBSTORE1", "id": -1006056819507},
-    {"name": "Hot viral💋🥵", "link": "https://t.me/hotviralbe", "id": -1002664456609},
-    {"name": "😊𝐅𝐨𝐫𝐜𝐞𝐝 𝐇𝐨𝐭 𝐕𝐢𝐝𝐞𝐨𝐬😊", "link": "https://t.me/+S8zcYhsp4zYwYjE1", "id": -1002680968306},
-    {"name": "Free money earning", "link": "https://t.me/freemoneyearingtrck", "id": -1004326251542},
+    {"link": "https://t.me/TECHHUBSTORE1", "id": -1006056819507},
+    {"link": "https://t.me/hotviralbe", "id": -1002664456609},
+    {"link": "https://t.me/+S8zcYhsp4zYwYjE1", "id": -1002680968306},
+    {"link": "https://t.me/freemoneyearingtrck", "id": -1004326251542},
 ]
 # ==========================================================================
 
@@ -47,7 +47,7 @@ def create_user(user_id, username):
     db.reference(f'users/{user_id}').set({
         'user_id': user_id,
         'username': username or "NoUsername",
-        'balance': 10.0,
+        'balance': 0.0,  # नए यूज़र का बैलेंस 0.0
         'invites': 0,
         'total_earning': 0.0,
         'upi_id': 'not set',
@@ -82,11 +82,10 @@ async def check_channels_joined(user_id, context):
         try:
             member = await context.bot.get_chat_member(chat_id=ch["id"], user_id=user_id)
             if member.status not in ['member', 'administrator', 'creator']:
-                return False, ch["name"]
+                return False, ch["id"]
         except Exception as e:
-            # अगर बॉट उस चैनल में एडमिन नहीं है या प्राइवेट चैनल है, तो एरर आ सकता है
-            print(f"Channel check error ({ch['name']}): {e}")
-            return False, ch["name"]
+            print(f"Channel check error ({ch['id']}): {e}")
+            return False, ch["id"]
     return True, None
 
 # ================== MINI APP HTML ==================
@@ -426,7 +425,7 @@ def api_get_user(user_id):
     total_wd = sum(1 for w in all_wds.values() if w.get('user_id') == user_id)
 
     tasks_done = 1 if user.get('last_bonus_time', 0) > 0 else 0
-    if user.get('balance', 0) > 10:
+    if user.get('balance', 0) > 0:
         tasks_done += 1
 
     return jsonify({
@@ -471,7 +470,6 @@ def api_ad_reward():
     user = get_user(user_id)
     if not user:
         return jsonify({"success": False, "message": "User not found"})
-    # ₹0.50 रिवॉर्ड
     new_bal = user.get('balance', 0) + 0.5
     update_user(user_id, {
         'balance': new_bal,
@@ -557,7 +555,7 @@ async def send_and_store(update, context, text, reply_markup=None):
     context.user_data.setdefault('bot_messages', []).append(msg.message_id)
     return msg
 
-# Force Join मैसेज भेजने का फंक्शन
+# Force Join मैसेज भेजने का फंक्शन (सिर्फ "Join Now" बटन)
 async def send_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "🔥 Join All Telegram Channels 🔥\n"
@@ -568,7 +566,7 @@ async def send_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     keyboard = []
     for ch in CHANNELS:
-        keyboard.append([InlineKeyboardButton(f"Join {ch['name']}", url=ch['link'])])
+        keyboard.append([InlineKeyboardButton("Join Now", url=ch['link'])])
     keyboard.append([InlineKeyboardButton("✅ I Have Joined - Check", callback_data="check_join")])
     reply_markup = InlineKeyboardMarkup(keyboard)
     msg = await update.message.reply_text(text, reply_markup=reply_markup)
@@ -587,7 +585,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if ref_id != user.id:
                 ref_user = get_user(ref_id)
                 if ref_user:
-                    # ₹3 रेफरल बोनस
                     update_user(ref_id, {
                         'balance': ref_user.get('balance', 0) + 3,
                         'total_earning': ref_user.get('total_earning', 0) + 3,
@@ -597,7 +594,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         await context.bot.send_message(ref_id, "🎉 नया रेफरल! आपको ₹3 मिले।")
                     except: pass
 
-    # चेक करें कि यूज़र ने चैनल जॉइन किए या नहीं
     if not existing or not existing.get('joined'):
         await send_force_join(update, context)
     else:
@@ -627,7 +623,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         create_user(user_id, username)
         user = get_user(user_id)
 
-    # अगर चैनल जॉइन नहीं किया है तो मेनू का उपयोग न करने दें
     if not user.get('joined'):
         await send_force_join(update, context)
         return
@@ -702,18 +697,16 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = query.from_user.id
     data = query.data
 
-    # Force Join चेक बटन
     if data == "check_join":
-        joined, missing_channel = await check_channels_joined(user_id, context)
+        joined, missing_id = await check_channels_joined(user_id, context)
         if not joined:
-            await query.answer(f"❌ आपने '{missing_channel}' चैनल जॉइन नहीं किया है! कृपया पहले जॉइन करें।", show_alert=True)
+            await query.answer("❌ आपने सभी चैनल जॉइन नहीं किए हैं! कृपया सभी चैनल जॉइन करें।", show_alert=True)
             return
         update_user(user_id, {'joined': True})
         await query.message.delete()
         await context.bot.send_message(chat_id=user_id, text="✅ स्वागत है! अब आप बॉट का उपयोग कर सकते हैं।", reply_markup=main_menu())
         return
 
-    # चेक करें कि यूज़र ने चैनल जॉइन किया है या नहीं (बाकी बटन के लिए)
     user = get_user(user_id)
     if not user or not user.get('joined'):
         await query.answer("⚠️ पहले सभी चैनल जॉइन करें!", show_alert=True)
