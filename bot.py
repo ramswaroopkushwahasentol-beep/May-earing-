@@ -87,7 +87,6 @@ async def check_channels_joined(user_id, context):
             return False, ch["id"]
     return True, None
 
-# Admin notification को sync तरीके से भेजने का फंक्शन (thread-safe)
 def send_admin_notification_sync(wid, user_id, username, upi, amount):
     if bot_app is None:
         print("Bot app not ready")
@@ -105,7 +104,6 @@ def send_admin_notification_sync(wid, user_id, username, upi, amount):
          InlineKeyboardButton("❌ Reject", callback_data=f"reject_{wid}")]
     ])
     try:
-        # नया event loop बनाकर send_message भेजें
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         loop.run_until_complete(
@@ -246,7 +244,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
             <button class="btn-green" onclick="requestWithdraw()">Withdraw Now</button>
             <div id="wdMsg" style="margin-top:10px; font-size:13px; color:#facc15;"></div>
         </div>
-        <!-- Withdrawal History Section -->
         <div class="action-card" style="text-align:left;">
             <h3 style="text-align:center; margin-bottom:12px;">Withdrawal Status</h3>
             <div id="withdrawHistory" style="font-size:13px; color:#cbd5e1;">Loading...</div>
@@ -554,9 +551,7 @@ def api_withdraw():
     update_user(user_id, {'balance': new_bal})
     wid = add_withdrawal(user_id, username, user['upi_id'], 30.0)
 
-    # Admin को sync नोटिफिकेशन भेजें
     send_admin_notification_sync(wid, user_id, username, user['upi_id'], 30.0)
-
     return jsonify({"success": True, "withdraw_id": wid})
 
 @app_api.route('/api/withdrawals/<int:user_id>', methods=['GET'])
@@ -564,7 +559,6 @@ def api_get_withdrawals(user_id):
     all_wds = db.reference('withdrawals').get() or {}
     rows = [w for w in all_wds.values() if w.get('user_id') == user_id]
     rows = sorted(rows, key=lambda x: x.get('time', 0), reverse=True)
-    # हर row में id नहीं है (Firebase key अलग है), इसलिए जरूरी नहीं
     return jsonify(rows)
 
 def run_api():
@@ -640,6 +634,76 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_force_join(update, context)
     else:
         await update.message.reply_text("स्वागत है! मेनू से विकल्प चुनें:", reply_markup=main_menu())
+
+# ================== ADMIN COMMANDS ==================
+async def add_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    try:
+        user_id = int(context.args[0])
+        amount = float(context.args[1])
+        user = get_user(user_id)
+        if not user:
+            await update.message.reply_text("❌ User not found!")
+            return
+        new_bal = user.get('balance', 0) + amount
+        update_user(user_id, {'balance': new_bal})
+        await update.message.reply_text(f"✅ Added ₹{amount} to {user_id}.\nNew Balance: ₹{new_bal:.2f}")
+    except:
+        await update.message.reply_text("Usage: /addbalance <user_id> <amount>")
+
+async def cut_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    try:
+        user_id = int(context.args[0])
+        amount = float(context.args[1])
+        user = get_user(user_id)
+        if not user:
+            await update.message.reply_text("❌ User not found!")
+            return
+        new_bal = max(0, user.get('balance', 0) - amount)
+        update_user(user_id, {'balance': new_bal})
+        await update.message.reply_text(f"✅ Cut ₹{amount} from {user_id}.\nNew Balance: ₹{new_bal:.2f}")
+    except:
+        await update.message.reply_text("Usage: /cutbalance <user_id> <amount>")
+
+async def set_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    try:
+        user_id = int(context.args[0])
+        amount = float(context.args[1])
+        user = get_user(user_id)
+        if not user:
+            await update.message.reply_text("❌ User not found!")
+            return
+        update_user(user_id, {'balance': amount})
+        await update.message.reply_text(f"✅ Balance set to ₹{amount:.2f} for {user_id}.")
+    except:
+        await update.message.reply_text("Usage: /setbalance <user_id> <amount>")
+
+async def check_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    try:
+        user_id = int(context.args[0])
+        user = get_user(user_id)
+        if not user:
+            await update.message.reply_text("❌ User not found!")
+            return
+        msg = (
+            f"👤 User: {user.get('username')} ({user_id})\n"
+            f"💰 Balance: ₹{user.get('balance', 0):.2f}\n"
+            f"👥 Invites: {user.get('invites', 0)}\n"
+            f"💵 Total Earning: ₹{user.get('total_earning', 0):.2f}\n"
+            f"📱 UPI: {user.get('upi_id', 'not set')}\n"
+            f"✅ Joined: {user.get('joined', False)}"
+        )
+        await update.message.reply_text(msg)
+    except:
+        await update.message.reply_text("Usage: /checkuser <user_id>")
+# ====================================================
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -834,6 +898,10 @@ def main():
     threading.Thread(target=run_api, daemon=True).start()
     bot_app = Application.builder().token(BOT_TOKEN).build()
     bot_app.add_handler(CommandHandler("start", start))
+    bot_app.add_handler(CommandHandler("addbalance", add_balance))
+    bot_app.add_handler(CommandHandler("cutbalance", cut_balance))
+    bot_app.add_handler(CommandHandler("setbalance", set_balance))
+    bot_app.add_handler(CommandHandler("checkuser", check_user))
     bot_app.add_handler(CallbackQueryHandler(button_click))
     bot_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     print("बॉट + Firebase + Mini App API चल रहा है...")
