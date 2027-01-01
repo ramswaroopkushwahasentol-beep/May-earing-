@@ -12,8 +12,8 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboard
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 # ================== बॉट डिटेल्स ==================
-BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"  # <-- अपना Token यहाँ डालें
-BOT_USERNAME = "Mayearinghubbot"           # <-- @ के बिना
+BOT_TOKEN = "9107814581:AAH60TlswT1olJ9pbTtV4uuQDLGpAnFmVf0"
+BOT_USERNAME = "Mayearinghubbot"
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
 MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-earing.onrender.com")
@@ -236,10 +236,13 @@ MINI_APP_HTML = """<!DOCTYPE html>
     tg.ready();
     tg.expand();
 
+    const urlParams = new URLSearchParams(window.location.search);
+    let userId = parseInt(urlParams.get('user_id')) || 0;
     const user = tg.initDataUnsafe.user || {};
-    const userId = user.id || 0;
+    if (!userId && user.id) userId = user.id;
     const username = user.username || "NoUsername";
-    const API_URL = "https://may-eating.onrender.com";
+
+    const API_URL = "https://may-earing.onrender.com";
 
     document.getElementById('userId').innerText = userId;
     document.getElementById('profileId').innerText = userId;
@@ -265,6 +268,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
     }
 
     async function loadUser() {
+        if (!userId) return;
         try {
             const res = await fetch(`${API_URL}/api/user/${userId}`);
             const data = await res.json();
@@ -509,7 +513,7 @@ def main_menu():
         [KeyboardButton("Bonus Zone"), KeyboardButton("My Wallet")],
         [KeyboardButton("Invite & Earn"), KeyboardButton("Withdraw")],
         [KeyboardButton("Payout Method")],
-        [KeyboardButton("🚀 Open Mini App", web_app=WebAppInfo(url=MINI_APP_URL))],
+        [KeyboardButton("🚀 Open Mini App")],
         [KeyboardButton("Support")]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
@@ -633,6 +637,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT_USERNAME}")]
             ]))
+
+    elif text == "🚀 Open Mini App":
+        web_app_url = f"{MINI_APP_URL}?user_id={user_id}"
+        inline_kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🚀 Open Mini App", web_app=WebAppInfo(url=web_app_url))]
+        ])
+        await send_and_store(update, context, "नीचे बटन दबाकर Mini App खोलें:", reply_markup=inline_kb)
 
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
