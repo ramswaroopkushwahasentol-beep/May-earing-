@@ -17,6 +17,7 @@ BOT_USERNAME = "Mayearinghubbot"
 SUPPORT_USERNAME = "RdxServicehub"
 ADMIN_ID = 6278812118
 MINI_APP_URL = os.environ.get("MINI_APP_URL", "https://may-earing.onrender.com")
+MIN_WITHDRAW = 30  # न्यूनतम विड्रॉल अमाउंट
 
 # ================== FORCE JOIN CHANNELS ==================
 CHANNELS = [
@@ -89,14 +90,13 @@ async def check_channels_joined(user_id, context):
 
 def send_admin_notification_sync(wid, user_id, username, upi, amount):
     if bot_app is None:
-        print("Bot app not ready")
         return
     admin_text = (
         f"🔔 नई Withdraw Request (Mini App से)!\n\n"
         f"🆔 Request ID: {wid}\n"
         f"👤 User: @{username} ({user_id})\n"
         f"📱 UPI ID: {upi}\n"
-        f"💵 Amount: ₹{amount:.0f}\n\n"
+        f"💵 Amount: ₹{amount:.2f}\n\n"
         f"नीचे से Approve या Reject करें:"
     )
     admin_kb = InlineKeyboardMarkup([
@@ -239,8 +239,9 @@ MINI_APP_HTML = """<!DOCTYPE html>
             <p id="currentUpi" style="margin-top:10px; font-size:13px; color:#94a3b8;"></p>
         </div>
         <div class="action-card">
-            <h3>💸 Withdraw ₹30</h3>
+            <h3>💸 Withdraw Amount</h3>
             <p>Minimum withdrawal ₹30 hai. UPI set hona zaroori hai.</p>
+            <input type="number" id="wdAmount" class="input-box" placeholder="Enter amount (min ₹30)" />
             <button class="btn-green" onclick="requestWithdraw()">Withdraw Now</button>
             <div id="wdMsg" style="margin-top:10px; font-size:13px; color:#facc15;"></div>
         </div>
@@ -428,10 +429,15 @@ MINI_APP_HTML = """<!DOCTYPE html>
     }
 
     async function requestWithdraw() {
+        const amount = parseFloat(document.getElementById('wdAmount').value);
+        if (isNaN(amount) || amount < 30) {
+            showToast("❌ Minimum ₹30 डालें!", "#ef4444");
+            return;
+        }
         const res = await fetch(`${API_URL}/api/withdraw`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: userId, username: username })
+            body: JSON.stringify({ user_id: userId, username: username, amount: amount })
         });
         const d = await res.json();
         if (d.success) {
@@ -539,19 +545,22 @@ def api_withdraw():
     data = request.json
     user_id = data['user_id']
     username = data.get('username', 'NoUsername')
+    amount = float(data.get('amount', 30))
     user = get_user(user_id)
     if not user:
         return jsonify({"success": False, "message": "User not found"})
-    if user.get('balance', 0) < 30:
-        return jsonify({"success": False, "message": "Need at least ₹30"})
+    if amount < MIN_WITHDRAW:
+        return jsonify({"success": False, "message": f"Minimum ₹{MIN_WITHDRAW} required"})
+    if user.get('balance', 0) < amount:
+        return jsonify({"success": False, "message": "Insufficient balance"})
     if user.get('upi_id', 'not set') == 'not set':
         return jsonify({"success": False, "message": "Set UPI ID first"})
 
-    new_bal = user['balance'] - 30
+    new_bal = user['balance'] - amount
     update_user(user_id, {'balance': new_bal})
-    wid = add_withdrawal(user_id, username, user['upi_id'], 30.0)
+    wid = add_withdrawal(user_id, username, user['upi_id'], amount)
 
-    send_admin_notification_sync(wid, user_id, username, user['upi_id'], 30.0)
+    send_admin_notification_sync(wid, user_id, username, user['upi_id'], amount)
     return jsonify({"success": True, "withdraw_id": wid})
 
 @app_api.route('/api/withdrawals/<int:user_id>', methods=['GET'])
@@ -714,6 +723,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     menu_buttons = ["Bonus Zone", "My Wallet", "Invite & Earn", "Withdraw", "Payout Method", "Support", "🚀 Open Mini App"]
     if text in menu_buttons:
         context.user_data['awaiting_upi'] = False
+        context.user_data['awaiting_withdraw_amount'] = False
 
     if context.user_data.get('awaiting_upi'):
         if "@" in text and len(text) > 4:
@@ -739,6 +749,35 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     upi = user.get('upi_id', 'not set')
     last_bonus = user.get('last_bonus_time', 0)
 
+    # अगर यूज़र बॉट में विड्रॉल अमाउंट डाल रहा है
+    if context.user_data.get('awaiting_withdraw_amount'):
+        try:
+            amt = float(text)
+            if amt < MIN_WITHDRAW:
+                await send_and_store(update, context, f"❌ Minimum ₹{MIN_WITHDRAW} required!", reply_markup=main_menu())
+            elif amt > balance:
+                await send_and_store(update, context, f"❌ Insufficient balance! Aapka balance: ₹{balance:.2f}", reply_markup=main_menu())
+            else:
+                update_user(user_id, {'balance': balance - amt})
+                wid = add_withdrawal(user_id, username, upi, amt)
+                await send_and_store(update, context, f"✅ ₹{amt:.2f} का विड्रॉल रिक्वेस्ट दर्ज!\n📱 UPI: {upi}")
+                admin_kb = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("✅ Approve", callback_data=f"approve_{wid}"),
+                     InlineKeyboardButton("❌ Reject", callback_data=f"reject_{wid}")]
+                ])
+                try:
+                    await context.bot.send_message(
+                        chat_id=ADMIN_ID,
+                        text=f"🔔 Withdraw {wid}\n👤 @{username} ({user_id})\n📱 {upi}\n💵 ₹{amt:.2f}",
+                        reply_markup=admin_kb
+                    )
+                except: pass
+            context.user_data['awaiting_withdraw_amount'] = False
+        except:
+            await send_and_store(update, context, "❌ गलत अमाउंट! सिर्फ नंबर डालें।", reply_markup=main_menu())
+            context.user_data['awaiting_withdraw_amount'] = False
+        return
+
     if text == "My Wallet":
         inline_kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("Balance Statement", callback_data="balance_stmt")],
@@ -754,27 +793,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=inline_kb)
 
     elif text == "Withdraw":
-        if balance < 30:
-            left = 30 - balance
+        if balance < MIN_WITHDRAW:
+            left = MIN_WITHDRAW - balance
             await send_and_store(update, context,
-                f"⚠️ Need At Least ₹30\n💰 Balance: ₹{balance:.2f}\nOnly ₹{left:.2f} Left")
+                f"⚠️ Need At Least ₹{MIN_WITHDRAW}\n💰 Balance: ₹{balance:.2f}\nOnly ₹{left:.2f} Left")
         elif upi == "not set":
             await send_and_store(update, context, "⚠️ पहले UPI सेट करें!")
         else:
-            update_user(user_id, {'balance': balance - 30})
-            wid = add_withdrawal(user_id, username, upi, 30.0)
-            await send_and_store(update, context, f"✅ ₹30 विड्रॉल रिक्वेस्ट दर्ज!\n📱 UPI: {upi}")
-            admin_kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("✅ Approve", callback_data=f"approve_{wid}"),
-                 InlineKeyboardButton("❌ Reject", callback_data=f"reject_{wid}")]
-            ])
-            try:
-                await context.bot.send_message(
-                    chat_id=ADMIN_ID,
-                    text=f"🔔 Withdraw {wid}\n👤 @{username} ({user_id})\n📱 {upi}\n💵 ₹30",
-                    reply_markup=admin_kb
-                )
-            except: pass
+            await send_and_store(update, context, f"💸 कितना विड्रॉल करना है? (Minimum ₹{MIN_WITHDRAW})\n\nअपना अमाउंट टाइप करें:")
+            context.user_data['awaiting_withdraw_amount'] = True
 
     elif text == "Payout Method":
         inline_kb = InlineKeyboardMarkup([[InlineKeyboardButton("Set UPI ID", callback_data="set_upi")]])
